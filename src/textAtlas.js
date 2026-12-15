@@ -112,7 +112,12 @@
       ctx.fillText(text, drawX, drawY);
       ctx.restore();
 
-      ctx.fillStyle = "#ffffff";
+      // Subtle pearl-champagne gradient inside the sprite for luminous depth
+      const grad = ctx.createLinearGradient(drawX, drawY - rowH * 0.35, drawX, drawY + rowH * 0.35);
+      grad.addColorStop(0.0, "#ffffff");
+      grad.addColorStop(0.55, "#f5fffb");
+      grad.addColorStop(1.0, "#d8f8ee");
+      ctx.fillStyle = grad;
       ctx.fillText(text, drawX, drawY);
 
       const u0 = cursorX / ATLAS_SIZE;

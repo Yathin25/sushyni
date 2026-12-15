@@ -162,6 +162,8 @@
    */
   Lotus.generateLotusData = function generateLotusData(atlas) {
     const atlasEntries = atlas.entries;
+    const shortEntries = atlasEntries.filter((e) => e.aspect <= 3.9);
+    const tipPool = shortEntries.length > 0 ? shortEntries : atlasEntries;
     const monogramEntry = atlas.monogramEntry;
     const rng = createRng(20261215);
     const count = TARGET_TOTAL_SENTENCES;
@@ -335,9 +337,9 @@
           baseY: 0.18,
           length: 1.65,
           maxWidth: 0.42,
-          tilt: 0.36,
-          curl: -0.12,
-          tipLift: -0.02,
+          tilt: 0.42,
+          curl: -0.08,
+          tipLift: 0.02,
           budTilt: 0.02,
           budCurl: -0.28,
           cupDepth: 0.24,
@@ -352,7 +354,30 @@
       },
     ];
 
-    // 1. Populate all petal & sepal tiers
+    // Pre-allocate Silk Mesh buffers for gossamer translucent petals + lily pad
+    const uSegs = 8;
+    const vSegs = 12;
+    const vertsPerPetal = (uSegs + 1) * (vSegs + 1);
+    const trisPerPetal = uSegs * vSegs * 2;
+    let totalPetals = 0;
+    for (let t = 0; t < petalTiers.length; t++) totalPetals += petalTiers[t].petals;
+
+    const padSegs = 96;
+    const padVerts = padSegs + 2; // center + rim
+    const padTris = padSegs;
+
+    const silkVertCount = totalPetals * vertsPerPetal + padVerts;
+    const silkIndexCount = totalPetals * trisPerPetal * 3 + padTris * 3;
+    const silkTargetPos = new Float32Array(silkVertCount * 3);
+    const silkBudPos = new Float32Array(silkVertCount * 3);
+    const silkNormal = new Float32Array(silkVertCount * 3);
+    const silkColor = new Float32Array(silkVertCount * 3);
+    const silkMeta = new Float32Array(silkVertCount * 4); // [delay, absU, v, kind (0=petal, 1=pad)]
+    const silkIndices = new Uint16Array(silkIndexCount);
+    let svIdx = 0;
+    let siIdx = 0;
+
+    // 1. Populate all petal & sepal tiers (both typography & gossamer silk mesh)
     for (let t = 0; t < petalTiers.length; t++) {
       const tier = petalTiers[t];
       const perPetal = Math.floor(tier.totalWords / tier.petals);
@@ -363,6 +388,61 @@
           (pIdx / tier.petals) * Math.PI * 2 +
           (rng() - 0.5) * 0.04;
 
+        // Build smooth silk sub-mesh for this petal
+        const baseVertOffset = svIdx;
+        for (let iv = 0; iv <= vSegs; iv++) {
+          const sv = iv / vSegs;
+          for (let iu = 0; iu <= uSegs; iu++) {
+            const su = (iu / uSegs) * 2 - 1;
+            const pBloom = rotateY(evalPetalPoint(su, sv, tier.cfg, 1.0), azimuth);
+            const pBud = rotateY(evalPetalPoint(su, sv, tier.cfg, 0.0), azimuth + 0.35 * (1 - sv));
+
+            const eps = 0.015;
+            const pu0 = rotateY(evalPetalPoint(clamp(su - eps, -1, 1), sv, tier.cfg, 1.0), azimuth);
+            const pu1 = rotateY(evalPetalPoint(clamp(su + eps, -1, 1), sv, tier.cfg, 1.0), azimuth);
+            const pv0 = rotateY(evalPetalPoint(su, clamp(sv - eps, 0, 1), tier.cfg, 1.0), azimuth);
+            const pv1 = rotateY(evalPetalPoint(su, clamp(sv + eps, 0, 1), tier.cfg, 1.0), azimuth);
+            const nrm = normalize3(cross3(sub3(pu1, pu0), sub3(pv1, pv0)));
+
+            const sCol = samplePetalColor(sv, Math.abs(su), tier.palette, Math.abs(su) > 0.85);
+            const sDelay = mix(tier.delayRange[0], tier.delayRange[1], sv * 0.75);
+
+            const v3 = svIdx * 3;
+            const v4 = svIdx * 4;
+            silkTargetPos[v3] = pBloom[0];
+            silkTargetPos[v3 + 1] = pBloom[1];
+            silkTargetPos[v3 + 2] = pBloom[2];
+            silkBudPos[v3] = pBud[0];
+            silkBudPos[v3 + 1] = pBud[1];
+            silkBudPos[v3 + 2] = pBud[2];
+            silkNormal[v3] = nrm[0];
+            silkNormal[v3 + 1] = nrm[1];
+            silkNormal[v3 + 2] = nrm[2];
+            silkColor[v3] = sCol[0];
+            silkColor[v3 + 1] = sCol[1];
+            silkColor[v3 + 2] = sCol[2];
+            silkMeta[v4] = sDelay;
+            silkMeta[v4 + 1] = Math.abs(su);
+            silkMeta[v4 + 2] = sv;
+            silkMeta[v4 + 3] = 0;
+            svIdx++;
+          }
+        }
+        for (let iv = 0; iv < vSegs; iv++) {
+          for (let iu = 0; iu < uSegs; iu++) {
+            const a = baseVertOffset + iv * (uSegs + 1) + iu;
+            const b = a + 1;
+            const c = a + (uSegs + 1);
+            const d = c + 1;
+            silkIndices[siIdx++] = a;
+            silkIndices[siIdx++] = b;
+            silkIndices[siIdx++] = c;
+            silkIndices[siIdx++] = b;
+            silkIndices[siIdx++] = d;
+            silkIndices[siIdx++] = c;
+          }
+        }
+
         for (let w = 0; w < perPetal; w++) {
           const rType = rng();
           let u, v, isEdge, alignAlongLength, alphaBoost;
@@ -370,23 +450,26 @@
           if (rType < 0.27) {
             // Luminous rim contour weaving the pointed petal silhouette
             const side = rng() < 0.5 ? -1 : 1;
-            u = side * mix(0.90, 0.99, rng());
-            v = Math.pow(rng(), 0.88);
+            v = Math.pow(rng(), 0.92);
+            const edgeTight = mix(0.95, 0.84, Math.pow(v, 2.2));
+            u = side * mix(0.86, edgeTight, rng());
             isEdge = true;
-            alignAlongLength = true;
+            alignAlongLength = v < 0.78;
             alphaBoost = 0.95;
           } else if (rType < 0.62) {
             // Curved botanical veins radiating from base to tip
             const veinIndex = Math.floor(rng() * 7) - 3; // -3..+3
-            u = clamp(veinIndex * 0.26 + (rng() - 0.5) * 0.045, -0.92, 0.92);
-            v = mix(0.05, 0.97, rng());
+            v = mix(0.05, 0.94, rng());
+            const maxSpan = mix(0.92, 0.55, Math.pow(v, 2.5));
+            u = clamp(veinIndex * 0.26 + (rng() - 0.5) * 0.04, -maxSpan, maxSpan);
             isEdge = Math.abs(veinIndex) === 0;
-            alignAlongLength = rng() < 0.35;
+            alignAlongLength = v < 0.68 && rng() < 0.30;
             alphaBoost = 0.78;
           } else {
             // Airy lacy fill across petal surface
-            u = (rng() * 2 - 1) * 0.88;
-            v = mix(0.06, 0.95, Math.pow(rng(), 0.82));
+            v = mix(0.06, 0.92, Math.pow(rng(), 0.85));
+            const maxSpan = mix(0.88, 0.52, Math.pow(v, 2.4));
+            u = (rng() * 2 - 1) * maxSpan;
             isEdge = false;
             alignAlongLength = false;
             alphaBoost = 0.56 + 0.24 * v;
@@ -402,10 +485,14 @@
             budFrame.pos[2] + (rng() - 0.5) * 0.04,
           ];
 
-          const entry = atlasEntries[Math.floor(rng() * atlasEntries.length)];
+          // Use compact phrases near the pointed apex so tips stay razor-clean without whiskers
+          const useShort = v > 0.68 || isEdge;
+          const pool = useShort ? tipPool : atlasEntries;
+          const entry = pool[Math.floor(rng() * pool.length)];
           const col = samplePetalColor(v, Math.abs(u), tier.palette, isEdge);
           const delay = mix(tier.delayRange[0], tier.delayRange[1], v * 0.75 + rng() * 0.25);
-          const sizeJitter = tier.wordHeight * mix(0.84, 1.18, rng()) * (isEdge ? 1.06 : 0.95);
+          const tipTaper = mix(1.0, 0.48, Math.pow(v, 2.1));
+          const sizeJitter = tier.wordHeight * mix(0.84, 1.15, rng()) * (isEdge ? 1.04 : 0.95) * tipTaper;
 
           pushInstance(
             bloomFrame.pos,
@@ -520,9 +607,66 @@
       pushInstance(p, bp, right, up, entry, col, 0.02 + s * 0.25, 0, mix(0.95, 0.68, s), 0.048);
     }
 
-    // 5. Moonlit Water Ripples & Lily Reflection beneath the Stem — remaining instances
+    // Build floating jade Lily Pad in silkMesh (kind = 1)
+    const padCenter = [0.55, -3.53, -0.32];
+    const padCenterIdx = svIdx;
+    {
+      const v3 = svIdx * 3;
+      const v4 = svIdx * 4;
+      silkTargetPos[v3] = padCenter[0];
+      silkTargetPos[v3 + 1] = padCenter[1];
+      silkTargetPos[v3 + 2] = padCenter[2];
+      silkBudPos[v3] = 0;
+      silkBudPos[v3 + 1] = -0.35;
+      silkBudPos[v3 + 2] = 0;
+      silkNormal[v3] = 0;
+      silkNormal[v3 + 1] = 1;
+      silkNormal[v3 + 2] = 0;
+      silkColor[v3] = 0.08;
+      silkColor[v3 + 1] = 0.42;
+      silkColor[v3 + 2] = 0.30;
+      silkMeta[v4] = 0.32;
+      silkMeta[v4 + 1] = 0.0;
+      silkMeta[v4 + 2] = 0.0;
+      silkMeta[v4 + 3] = 1;
+      svIdx++;
+    }
+    for (let i = 0; i <= padSegs; i++) {
+      // Leave a natural botanical V-notch in the lotus leaf + gentle upturned lip
+      const ang = mix(0.30, Math.PI * 2 - 0.14, i / padSegs);
+      const rad = 1.94 * (1.0 + 0.028 * Math.sin(ang * 9.0) + 0.014 * Math.cos(ang * 5.0));
+      const px = padCenter[0] + Math.cos(ang) * rad;
+      const pz = padCenter[2] + Math.sin(ang) * rad;
+      const v3 = svIdx * 3;
+      const v4 = svIdx * 4;
+      silkTargetPos[v3] = px;
+      silkTargetPos[v3 + 1] = padCenter[1] + 0.055 + 0.012 * Math.sin(ang * 6.0);
+      silkTargetPos[v3 + 2] = pz;
+      silkBudPos[v3] = Math.cos(ang) * 0.15;
+      silkBudPos[v3 + 1] = -0.35;
+      silkBudPos[v3 + 2] = Math.sin(ang) * 0.15;
+      silkNormal[v3] = 0;
+      silkNormal[v3 + 1] = 1;
+      silkNormal[v3 + 2] = 0;
+      silkColor[v3] = 0.16;
+      silkColor[v3 + 1] = 0.68;
+      silkColor[v3 + 2] = 0.48;
+      silkMeta[v4] = 0.35;
+      silkMeta[v4 + 1] = 1.0;
+      silkMeta[v4 + 2] = 1.0;
+      silkMeta[v4 + 3] = 1;
+      svIdx++;
+    }
+    for (let i = 0; i < padSegs; i++) {
+      silkIndices[siIdx++] = padCenterIdx;
+      silkIndices[siIdx++] = padCenterIdx + 1 + i;
+      silkIndices[siIdx++] = padCenterIdx + 2 + i;
+    }
+
+    // 5. Moonlit Water Ripples, Jade Lily Pad Veins & S.1.22 Monogram — remaining instances
+    const padWordCount = 240;
     const monogramReserved = monogramEntry ? 1 : 0;
-    const remaining = Math.max(0, count - idx - monogramReserved);
+    const remaining = Math.max(0, count - idx - padWordCount - monogramReserved);
     const rings = [1.05, 1.85, 2.75, 3.65];
     for (let i = 0; i < remaining; i++) {
       const entry = atlasEntries[Math.floor(rng() * atlasEntries.length)];
@@ -537,10 +681,10 @@
       const up = normalize3([Math.cos(ang), 0.18, Math.sin(ang)]);
 
       const bp = [p[0] * 0.15, -0.25, p[2] * 0.15];
-      const isPinkHint = rng() < 0.32;
+      const isPinkHint = rng() < 0.34;
       const col = isPinkHint
-        ? mix3([0.82, 0.45, 0.68], [0.95, 0.72, 0.85], rng())
-        : mix3([0.22, 0.72, 0.68], [0.46, 0.90, 0.84], rng());
+        ? mix3([0.84, 0.46, 0.70], [0.96, 0.74, 0.87], rng())
+        : mix3([0.22, 0.74, 0.70], [0.48, 0.92, 0.86], rng());
 
       pushInstance(
         p,
@@ -551,42 +695,89 @@
         col,
         0.22 + ringIdx * 0.12 + rng() * 0.18,
         5,
-        mix(0.55, 0.22, ringIdx / rings.length),
+        mix(0.58, 0.24, ringIdx / rings.length),
         0.056
       );
+    }
+
+    // Floating Lily Pad radial veins & glowing rim inscriptions
+    for (let i = 0; i < padWordCount; i++) {
+      const entry = tipPool[Math.floor(rng() * tipPool.length)];
+      const isRim = i < 90;
+      const ang = mix(0.34, Math.PI * 2 - 0.16, rng());
+      const rr = isRim ? mix(1.76, 1.90, rng()) : mix(0.25, 1.78, rng());
+      const p = [
+        padCenter[0] + Math.cos(ang) * rr,
+        padCenter[1] + 0.02,
+        padCenter[2] + Math.sin(ang) * rr,
+      ];
+      const right = isRim
+        ? normalize3([-Math.sin(ang), 0, Math.cos(ang)])
+        : normalize3([Math.cos(ang), 0, Math.sin(ang)]);
+      const up = isRim
+        ? normalize3([Math.cos(ang), 0.2, Math.sin(ang)])
+        : normalize3([-Math.sin(ang), 0.2, Math.cos(ang)]);
+      const col = mix3([0.14, 0.56, 0.42], [0.36, 0.86, 0.66], rr / 1.9);
+      pushInstance(p, [0, -0.35, 0], right, up, entry, col, 0.34 + (rr / 2) * 0.2, 5, isRim ? 0.62 : 0.40, 0.044);
     }
 
     // Soft-Launch Date & Initial Monogram poised softly over the pond ripples
     if (monogramEntry) {
       pushInstance(
-        [0.42, -2.20, 1.75],
+        [0.45, -2.35, 1.85],
         [0, -0.2, 0.4],
         [1, 0, 0],
         [0, 1, 0],
         monogramEntry,
-        [0.78, 0.96, 0.90],
+        [0.82, 0.98, 0.92],
         0.45,
         6,
-        0.92,
-        0.34
+        0.96,
+        0.35
       );
     }
 
-    // 6. Subtle drifting starfield / pollen motes
-    const starCount = 420;
+    // 6. Three-layer sky & pond: distant stars (420) + rising golden-rose pollen (160) + lily-pad dewdrops (14)
+    const starCount = 594;
     const starPositions = new Float32Array(starCount * 3);
-    const starMeta = new Float32Array(starCount * 3); // [size, phase, brightness]
+    const starMeta = new Float32Array(starCount * 4); // [size, phase, brightness, kind (0=star, 1=pollen, 2=dewdrop)]
     for (let i = 0; i < starCount; i++) {
-      const theta = rng() * Math.PI * 2;
-      const phi = Math.acos(2 * rng() - 1);
-      const rad = mix(7.5, 19.0, rng());
-      starPositions[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
-      starPositions[i * 3 + 1] = rad * Math.cos(phi) * 0.85 + 0.5;
-      starPositions[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+      if (i >= 580) {
+        // Luminous dewdrop pearls resting on the floating jade lily pad
+        const ang = mix(0.55, Math.PI * 2 - 0.35, rng());
+        const rr = mix(0.45, 1.62, Math.sqrt(rng()));
+        starPositions[i * 3] = padCenter[0] + Math.cos(ang) * rr;
+        starPositions[i * 3 + 1] = padCenter[1] + 0.05;
+        starPositions[i * 3 + 2] = padCenter[2] + Math.sin(ang) * rr;
 
-      starMeta[i * 3] = mix(1.2, 3.2, rng());
-      starMeta[i * 3 + 1] = rng() * Math.PI * 2;
-      starMeta[i * 3 + 2] = mix(0.25, 0.85, rng());
+        starMeta[i * 4] = mix(4.2, 6.8, rng());
+        starMeta[i * 4 + 1] = rng() * Math.PI * 2;
+        starMeta[i * 4 + 2] = mix(0.65, 0.95, rng());
+        starMeta[i * 4 + 3] = 2.0;
+      } else if (i >= 420) {
+        const ang = rng() * Math.PI * 2;
+        const rad = mix(0.35, 3.6, Math.sqrt(rng()));
+        starPositions[i * 3] = Math.cos(ang) * rad;
+        starPositions[i * 3 + 1] = mix(-1.2, 3.4, rng());
+        starPositions[i * 3 + 2] = Math.sin(ang) * rad;
+
+        starMeta[i * 4] = mix(3.6, 8.2, rng());
+        starMeta[i * 4 + 1] = rng() * Math.PI * 2;
+        starMeta[i * 4 + 2] = mix(0.28, 0.68, rng());
+        starMeta[i * 4 + 3] = 1.0;
+      } else {
+        const theta = rng() * Math.PI * 2;
+        const phi = Math.acos(2 * rng() - 1);
+        const rad = mix(7.5, 19.0, rng());
+        starPositions[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = rad * Math.cos(phi) * 0.85 + 0.5;
+        starPositions[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+
+        starMeta[i * 4] = mix(1.4, 3.4, rng());
+        starMeta[i * 4 + 1] = rng() * Math.PI * 2;
+        starMeta[i * 4 + 2] = mix(0.28, 0.88, rng());
+        starMeta[i * 4 + 3] = 0.0;
+      }
     }
 
     return {
@@ -598,6 +789,14 @@
       uvRect,
       color,
       meta,
+      silkVertCount: svIdx,
+      silkIndexCount: siIdx,
+      silkTargetPos,
+      silkBudPos,
+      silkNormal,
+      silkColor,
+      silkMeta,
+      silkIndices,
       starCount,
       starPositions,
       starMeta,

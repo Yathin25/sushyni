@@ -13,7 +13,7 @@
   </head>
   <body>
     <main class="page-shell">
-      <section class="showcase-window" aria-label="Lotus of Love 3D Generative Typography">
+      <section class="showcase-window" id="showcase-window" aria-label="Lotus of Love 3D Generative Typography">
         <header class="title-bar">
           <div class="traffic-lights" aria-hidden="true">
             <span class="dot red"></span>
@@ -51,7 +51,9 @@
             <div class="spotlight-lang" id="spotlight-lang">English · Latin</div>
           </aside>
 
-          <div class="orbit-hint">drag to orbit · scroll to zoom</div>
+          <div class="orbit-hint">drag to orbit · tap to ripple · scroll to zoom</div>
+
+          <button type="button" class="restore-ui-btn" id="btn-restore-ui" hidden>Show UI</button>
 
           <div class="fallback-msg" id="fallback-msg" hidden>
             WebGL2 is required to render the 3D Lotus of Love. Please open in a modern browser.
@@ -59,6 +61,9 @@
         </div>
 
         <footer class="status-bar">
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
           <nav class="phase-list" aria-label="Bloom phases">
             <button type="button" class="phase-pill active" data-phase="bud">
               <span class="phase-dot"></span>bud
@@ -75,6 +80,7 @@
             <button type="button" class="ctrl-btn" id="btn-replay">Replay</button>
             <button type="button" class="ctrl-btn" id="btn-pause">Pause</button>
             <button type="button" class="ctrl-btn active" id="btn-spin">Orbit</button>
+            <button type="button" class="ctrl-btn" id="btn-clean">Clean</button>
             <span class="phase-timer" id="phase-timer">00:00</span>
           </div>
         </footer>
