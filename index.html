@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lotus of Love — 22,186 Sentences in 117 Languages</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <section class="showcase-window" aria-label="Lotus of Love 3D Generative Typography">
+        <header class="title-bar">
+          <div class="traffic-lights" aria-hidden="true">
+            <span class="dot red"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+          </div>
+          <div class="window-title">
+            Lotus_of_Love <span>— Nelumbo nucifera · WebGL2</span>
+          </div>
+          <div class="title-right">since 1·22</div>
+        </header>
+
+        <div class="stage">
+          <canvas id="lotus-canvas"></canvas>
+
+          <div class="hud-counters">
+            <div>
+              <div class="counter-label">sentences</div>
+              <div class="counter-value-row">
+                <span class="counter-value" id="sentence-count">0</span>
+                <span class="counter-total">/ <span id="sentence-total">22,186</span></span>
+              </div>
+            </div>
+            <div>
+              <div class="counter-label">languages</div>
+              <div class="counter-value-row">
+                <span class="counter-value" id="language-count">1</span>
+                <span class="counter-total">/ <span id="language-total">117</span></span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="spotlight-card" aria-live="polite">
+            <div class="spotlight-phrase" id="spotlight-phrase">I love you</div>
+            <div class="spotlight-lang" id="spotlight-lang">English · Latin</div>
+          </aside>
+
+          <div class="orbit-hint">drag to orbit · scroll to zoom</div>
+
+          <div class="fallback-msg" id="fallback-msg" hidden>
+            WebGL2 is required to render the 3D Lotus of Love. Please open in a modern browser.
+          </div>
+        </div>
+
+        <footer class="status-bar">
+          <nav class="phase-list" aria-label="Bloom phases">
+            <button type="button" class="phase-pill active" data-phase="bud">
+              <span class="phase-dot"></span>bud
+            </button>
+            <button type="button" class="phase-pill" data-phase="stem">
+              <span class="phase-dot"></span>stem
+            </button>
+            <button type="button" class="phase-pill" data-phase="bloom">
+              <span class="phase-dot"></span>bloom
+            </button>
+          </nav>
+
+          <div class="bar-actions">
+            <button type="button" class="ctrl-btn" id="btn-replay">Replay</button>
+            <button type="button" class="ctrl-btn" id="btn-pause">Pause</button>
+            <button type="button" class="ctrl-btn active" id="btn-spin">Orbit</button>
+            <span class="phase-timer" id="phase-timer">00:00</span>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <script defer src="src/languageData.js"></script>
+    <script defer src="src/textAtlas.js"></script>
+    <script defer src="src/lotusCoordinates.js"></script>
+    <script defer src="src/wordShaders.js"></script>
+    <script defer src="src/main.js"></script>
+  </body>
+</html>
