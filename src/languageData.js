@@ -3,6 +3,7 @@
  * Each entry pairs the native script phrase with its language name and script family.
  */
 (function (global) {
+  "use strict";
   const Lotus = (global.Lotus = global.Lotus || {});
 
   Lotus.LANGUAGES = [
@@ -124,4 +125,7 @@
     { lang: "Cherokee", text: "ᎬᎨᏳᎢ", script: "Cherokee" },
     { lang: "Quechua", text: "Kuyayki", script: "Latin" }
   ];
+
+  Lotus.LANGUAGES.forEach(Object.freeze);
+  Object.freeze(Lotus.LANGUAGES);
 })(window);

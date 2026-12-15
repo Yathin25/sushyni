@@ -3,6 +3,7 @@
  * for "Lotus of Love" (22,186 multilingual phrases in 117 languages).
  */
 (function (global) {
+  "use strict";
   const Lotus = (global.Lotus = global.Lotus || {});
 
   // --- Minimal 3D Math Helpers ---
@@ -111,10 +112,24 @@
       return;
     }
 
-    // Build multilingual atlas & 3D sacred lotus geometry
+    // Lock global namespace against runtime tampering once initialized
     const languages = Lotus.LANGUAGES;
     const atlas = Lotus.createTextAtlas(languages);
     const data = Lotus.generateLotusData(atlas);
+    const wordVS = Lotus.WORD_VERTEX_SHADER;
+    const wordFS = Lotus.WORD_FRAGMENT_SHADER;
+    const starVS = Lotus.STAR_VERTEX_SHADER;
+    const starFS = Lotus.STAR_FRAGMENT_SHADER;
+    Object.freeze(Lotus);
+    try {
+      Object.defineProperty(global, "Lotus", {
+        value: Lotus,
+        writable: false,
+        configurable: false,
+      });
+    } catch (_) {
+      // Ignore if already non-configurable
+    }
 
     // Upload atlas texture
     const atlasTex = gl.createTexture();
@@ -136,7 +151,7 @@
     }
 
     // --- Word Instanced VAO ---
-    const wordProg = createProgram(gl, Lotus.WORD_VERTEX_SHADER, Lotus.WORD_FRAGMENT_SHADER);
+    const wordProg = createProgram(gl, wordVS, wordFS);
     const wordVao = gl.createVertexArray();
     gl.bindVertexArray(wordVao);
 
@@ -170,7 +185,7 @@
     attachInstancedBuffer(7, data.meta, 4);
 
     // --- Starfield VAO ---
-    const starProg = createProgram(gl, Lotus.STAR_VERTEX_SHADER, Lotus.STAR_FRAGMENT_SHADER);
+    const starProg = createProgram(gl, starVS, starFS);
     const starVao = gl.createVertexArray();
     gl.bindVertexArray(starVao);
 
@@ -221,16 +236,21 @@
     };
 
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
       const rect = canvas.getBoundingClientRect();
-      const w = Math.max(1, Math.floor(rect.width * dpr));
-      const h = Math.max(1, Math.floor(rect.height * dpr));
+      const w = clamp(Math.floor(rect.width * dpr), 1, 4096);
+      const h = clamp(Math.floor(rect.height * dpr), 1, 4096);
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
       }
       return dpr;
     }
+
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      paused = true;
+    });
 
     canvas.addEventListener("pointerdown", (e) => {
       cam.dragging = true;
@@ -297,7 +317,7 @@
     phaseButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const phase = btn.dataset.phase;
-        if (phase && PHASE_TIMES[phase] !== undefined) {
+        if (phase && Object.prototype.hasOwnProperty.call(PHASE_TIMES, phase)) {
           timelineTime = PHASE_TIMES[phase];
         }
       });

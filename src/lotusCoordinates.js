@@ -8,6 +8,7 @@
  * Also computes closed-bud positions for the multi-stage bloom choreography.
  */
 (function (global) {
+  "use strict";
   const Lotus = (global.Lotus = global.Lotus || {});
 
   const TARGET_TOTAL_SENTENCES = 22186;

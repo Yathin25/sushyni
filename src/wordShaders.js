@@ -4,6 +4,7 @@
  *  2) Twinkling background starfield & drifting pollen motes
  */
 (function (global) {
+  "use strict";
   const Lotus = (global.Lotus = global.Lotus || {});
 
   Lotus.WORD_VERTEX_SHADER = `#version 300 es

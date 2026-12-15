@@ -3,6 +3,7 @@
  * Produces crisp white anti-aliased glyphs with subtle bloom halo and mipmapped UVs.
  */
 (function (global) {
+  "use strict";
   const Lotus = (global.Lotus = global.Lotus || {});
 
   const ATLAS_SIZE = 2048;
